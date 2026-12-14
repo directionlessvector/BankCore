@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: bankcore
+  datasource:
+    url: jdbc:postgresql://localhost:5432/bankcore
+    username: banking
+    password: banking
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: ${spring.application.name}-domain-log
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+server:
+  port: 8080
+
+banking:
+  jwt:
+    secret: ${BANKING_JWT_SECRET:local-dev-secret-key-change-me-please-32-bytes-minimum}
+    expiration-minutes: 60
+  ratelimit:
+    # CLOSED: Redis down => 503 (prefer safe degrade over an open flood window)
+    fail-mode: CLOSED
+    key-prefix: rl:transfer
+    transfer:
+      capacity: 10
+      refill-minutes: 1
+  messaging:
+    domain-events-topic: banking.domain-events
+    relay-enabled: true
+    relay-fixed-delay-ms: 500
+    relay-batch-size: 50
+    max-publish-attempts: 25
+    claim-stale-seconds: 60
+    poison-check-delay-ms: 60000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+    redis:
+      enabled: true
+    # Broker health is useful for ops dashboards but not part of API readiness.
+    # App stays UP for money paths while outbox retries when Kafka is briefly down.
+    kafka:
+      enabled: false
